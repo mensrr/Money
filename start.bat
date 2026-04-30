@@ -5,7 +5,7 @@ echo ========================================================
 
 echo.
 echo Starting Backend API...
-start "Conviction Backend" cmd /k "cd backend && title Conviction Backend && python main.py"
+start "Conviction Backend" cmd /k "cd backend && title Conviction Backend && call .venv\Scripts\activate && python main.py"
 
 echo.
 echo Starting Next.js Frontend...

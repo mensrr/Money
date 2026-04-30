@@ -39,10 +39,20 @@ export default function LiveTradingPage() {
 
   useEffect(() => {
     loadStrategies();
-    // Refresh list every 60 seconds
+    // Refresh strategy list every 60 seconds
     const interval = setInterval(loadStrategies, 60000);
     return () => clearInterval(interval);
   }, []);
+
+  // Auto-refresh detail view every 30s when the selected strategy is Active
+  useEffect(() => {
+    if (!selectedStrategy || selectedStrategy.status !== "Active") return;
+    const interval = setInterval(() => {
+      handleSelectStrategy(selectedStrategy.id);
+    }, 30000);
+    return () => clearInterval(interval);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedStrategy?.id, selectedStrategy?.status]);
 
   async function loadStrategies() {
     setLoadingList(true);
@@ -279,28 +289,41 @@ export default function LiveTradingPage() {
                     </div>
                   )}
 
-                  <StatCard 
+                  <StatCard
                     icon={DollarSign}
-                    label="Initial Capital" 
-                    value={formatCurrency(selectedStrategy.initial_capital)} 
+                    label="Initial Capital"
+                    value={formatCurrency(selectedStrategy.initial_capital)}
                   />
-                  <StatCard 
+                  <StatCard
                     icon={DollarSign}
-                    label="Current Cash" 
-                    value={formatCurrency(selectedStrategy.cash)} 
+                    label="Current Cash"
+                    value={formatCurrency(selectedStrategy.cash)}
                   />
-                  <StatCard 
+                  <StatCard
                     icon={TrendingUp}
-                    label="Current NAV" 
+                    label="Current NAV"
                     value={selectedStrategy.nav_series && selectedStrategy.nav_series.length > 0 ? formatCurrency(selectedStrategy.nav_series[selectedStrategy.nav_series.length - 1].total_nav) : formatCurrency(selectedStrategy.initial_capital)}
                     trend={
                       (selectedStrategy.nav_series && selectedStrategy.nav_series.length > 0 ? selectedStrategy.nav_series[selectedStrategy.nav_series.length - 1].total_nav : selectedStrategy.initial_capital) >= selectedStrategy.initial_capital ? "up" : "down"
                     }
                   />
-                  <StatCard 
+                  <StatCard
                     icon={RefreshCw}
-                    label="Open Positions" 
-                    value={selectedStrategy.positions?.length || 0} 
+                    label="Return"
+                    value={(() => {
+                      const nav = selectedStrategy.nav_series && selectedStrategy.nav_series.length > 0
+                        ? selectedStrategy.nav_series[selectedStrategy.nav_series.length - 1].total_nav
+                        : selectedStrategy.initial_capital;
+                      const ret = ((nav - selectedStrategy.initial_capital) / selectedStrategy.initial_capital) * 100;
+                      return `${ret >= 0 ? "+" : ""}${ret.toFixed(2)}%`;
+                    })()}
+                    trend={(() => {
+                      const nav = selectedStrategy.nav_series && selectedStrategy.nav_series.length > 0
+                        ? selectedStrategy.nav_series[selectedStrategy.nav_series.length - 1].total_nav
+                        : selectedStrategy.initial_capital;
+                      return nav >= selectedStrategy.initial_capital ? "up" : "down";
+                    })()}
+                    subtext={`${selectedStrategy.positions?.length || 0} open position${(selectedStrategy.positions?.length || 0) !== 1 ? "s" : ""}`}
                   />
                 </div>
                 
@@ -351,6 +374,7 @@ export default function LiveTradingPage() {
                           <th className="pb-3 pt-2 font-medium">Action</th>
                           <th className="pb-3 pt-2 font-medium text-right">Price</th>
                           <th className="pb-3 pt-2 font-medium text-right">Value</th>
+                          <th className="pb-3 pt-2 font-medium text-right">P&amp;L</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-white/5">
@@ -367,14 +391,21 @@ export default function LiveTradingPage() {
                                 </span>
                               </td>
                               <td className="py-3 text-right text-white">{formatCurrency(trade.price)}</td>
-                              <td className="py-3 text-right text-white">
-                                {formatCurrency(trade.value)}
+                              <td className="py-3 text-right text-white">{formatCurrency(trade.value)}</td>
+                              <td className="py-3 text-right">
+                                {trade.pnl != null ? (
+                                  <span className={trade.pnl >= 0 ? "text-emerald-400" : "text-rose-400"}>
+                                    {trade.pnl >= 0 ? "+" : ""}{formatCurrency(trade.pnl)}
+                                  </span>
+                                ) : (
+                                  <span className="text-neutral-600">—</span>
+                                )}
                               </td>
                             </tr>
                           ))
                         ) : (
                           <tr>
-                            <td colSpan={5} className="py-8 text-center text-neutral-500">No trades executed yet.</td>
+                            <td colSpan={6} className="py-8 text-center text-neutral-500">No trades executed yet.</td>
                           </tr>
                         )}
                       </tbody>

@@ -220,7 +220,7 @@ export default function SimulationsPage() {
                         </span>
                       </div>
                       <div className="flex justify-between text-xs text-neutral-500">
-                        <span className="capitalize">{sim.model_type.replace("_", " ")}</span>
+                        <span className="capitalize">{sim.model_type.replace("_", " ")} &middot; {sim.period}</span>
                         <span>{new Date(sim.created_at).toLocaleDateString()}</span>
                       </div>
                     </button>
@@ -242,27 +242,28 @@ export default function SimulationsPage() {
                 
                 {/* Stats Row */}
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                  <StatCard 
+                  <StatCard
                     icon={DollarSign}
-                    label="Final Capital" 
-                    value={formatCurrency(selectedSim.final_capital)} 
+                    label="Final Capital"
+                    value={formatCurrency(selectedSim.final_capital)}
                     subtext={`from ${formatCurrency(selectedSim.initial_capital)}`}
                   />
-                  <StatCard 
+                  <StatCard
                     icon={TrendingUp}
-                    label="Total Return" 
+                    label="Total Return"
                     value={`${(selectedSim.total_return).toFixed(2)}%`}
                     trend={selectedSim.total_return >= 0 ? "up" : "down"}
                   />
-                  <StatCard 
+                  <StatCard
                     icon={Percent}
-                    label="Win Rate" 
-                    value={`${(selectedSim.win_rate).toFixed(1)}%`} 
+                    label="Win Rate"
+                    value={`${(selectedSim.win_rate).toFixed(1)}%`}
                   />
-                  <StatCard 
+                  <StatCard
                     icon={RefreshCw}
-                    label="Total Trades" 
-                    value={selectedSim.trades?.length || 0} 
+                    label="Closed Trades"
+                    value={selectedSim.trades?.filter((t) => t.action === "SELL").length || 0}
+                    subtext="sell executions"
                   />
                 </div>
                 
@@ -318,6 +319,7 @@ export default function SimulationsPage() {
                           <th className="pb-3 pt-2 font-medium">Action</th>
                           <th className="pb-3 pt-2 font-medium text-right">Price</th>
                           <th className="pb-3 pt-2 font-medium text-right">Value</th>
+                          <th className="pb-3 pt-2 font-medium text-right">P&amp;L</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-white/5">
@@ -334,14 +336,21 @@ export default function SimulationsPage() {
                                 </span>
                               </td>
                               <td className="py-3 text-right text-white">{formatCurrency(trade.price)}</td>
-                              <td className="py-3 text-right text-white">
-                                {formatCurrency(trade.value)}
+                              <td className="py-3 text-right text-white">{formatCurrency(trade.value)}</td>
+                              <td className="py-3 text-right">
+                                {trade.pnl != null ? (
+                                  <span className={trade.pnl >= 0 ? "text-emerald-400" : "text-rose-400"}>
+                                    {trade.pnl >= 0 ? "+" : ""}{formatCurrency(trade.pnl)}
+                                  </span>
+                                ) : (
+                                  <span className="text-neutral-600">—</span>
+                                )}
                               </td>
                             </tr>
                           ))
                         ) : (
                           <tr>
-                            <td colSpan={5} className="py-8 text-center text-neutral-500">No trades executed during this simulation.</td>
+                            <td colSpan={6} className="py-8 text-center text-neutral-500">No trades executed during this simulation.</td>
                           </tr>
                         )}
                       </tbody>

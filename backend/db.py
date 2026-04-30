@@ -533,6 +533,17 @@ async def get_active_live_strategies() -> list[dict]:
         rows = await cursor.fetchall()
         return [dict(r) for r in rows]
 
+
+async def get_live_positions(strategy_id: int) -> list[dict]:
+    """Return all open positions for a strategy."""
+    async with get_db() as db:
+        cursor = await db.execute(
+            "SELECT * FROM Live_Positions WHERE strategy_id = ? AND shares > 0",
+            (strategy_id,),
+        )
+        rows = await cursor.fetchall()
+        return [dict(r) for r in rows]
+
 async def set_live_position(strategy_id: int, ticker: str, shares: int, entry_price: float) -> None:
     async with get_db() as db:
         if shares == 0:
@@ -565,11 +576,37 @@ async def log_live_trade(strategy_id: int, ticker: str, action: str, price: floa
         await db.commit()
 
 async def append_live_nav(strategy_id: int, total_nav: float) -> None:
+    """Insert a timestamped NAV entry (used when stopping a strategy)."""
     now = datetime.now(timezone.utc).isoformat()
     async with get_db() as db:
         await db.execute(
             "INSERT INTO Live_Nav (strategy_id, date, total_nav) VALUES (?, ?, ?)",
             (strategy_id, now, total_nav)
         )
+        await db.commit()
+
+
+async def upsert_live_nav(strategy_id: int, total_nav: float) -> None:
+    """
+    Upsert today's NAV — one row per strategy per calendar day.
+    Prevents the Live_Nav table growing by one row every 5 minutes.
+    """
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    async with get_db() as db:
+        existing = await db.execute(
+            "SELECT id FROM Live_Nav WHERE strategy_id = ? AND date = ?",
+            (strategy_id, today),
+        )
+        row = await existing.fetchone()
+        if row:
+            await db.execute(
+                "UPDATE Live_Nav SET total_nav = ? WHERE strategy_id = ? AND date = ?",
+                (total_nav, strategy_id, today),
+            )
+        else:
+            await db.execute(
+                "INSERT INTO Live_Nav (strategy_id, date, total_nav) VALUES (?, ?, ?)",
+                (strategy_id, today, total_nav),
+            )
         await db.commit()
 

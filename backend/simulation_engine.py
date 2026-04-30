@@ -111,27 +111,26 @@ async def run_simulation(name: str, model_type: str, initial_capital: float, per
     # 3. Run Simulation loop
     for current_date in sorted_dates:
         daily_data = date_map[current_date]
-        
-        # Update seen history
+
+        # Update seen history for this day
         for ticker, data in daily_data.items():
             seen_history[ticker].append(data)
-            
+
+        # Compute NAV once at the start of the day (before any trades)
+        # This prevents position-sizing drift where early buys inflate NAV
+        # for tickers later in the same-day loop.
         current_nav = cash
-        
-        # Process each ticker
+        for t, pos in positions.items():
+            day_price = daily_data.get(t, {}).get("close", pos["entry_price"])
+            current_nav += pos["shares"] * day_price
+
+        target_position_value = current_nav * 0.05
+
+        # Process signals for each ticker
         for ticker, data in daily_data.items():
             current_price = data["close"]
-            
-            # Value of current positions
-            if ticker in positions:
-                current_nav += positions[ticker]["shares"] * current_price
-                
-            # Get trading signal
             signal = get_signal(model_type, seen_history[ticker])
-            
-            # Execute logic (Simplified: target 5% position size on BUY)
-            target_position_value = current_nav * 0.05
-            
+
             if signal == "BUY" and ticker not in positions:
                 if cash >= target_position_value:
                     shares = math.floor(target_position_value / current_price)
@@ -145,18 +144,15 @@ async def run_simulation(name: str, model_type: str, initial_capital: float, per
                             "action": "BUY",
                             "price": current_price,
                             "shares": shares,
-                            "value": cost
+                            "value": cost,
                         })
-                        # Update current NAV since we just spent cash but gained equity
-                        current_nav = cash + sum(pos["shares"] * daily_data.get(t, {"close": pos["entry_price"]})["close"] for t, pos in positions.items())
 
             elif signal == "SELL" and ticker in positions:
                 shares = positions[ticker]["shares"]
                 entry = positions[ticker]["entry_price"]
                 revenue = shares * current_price
-                cash += revenue
                 pnl = revenue - (shares * entry)
-                
+                cash += revenue
                 trade_log.append({
                     "date": current_date,
                     "ticker": ticker,
@@ -164,16 +160,16 @@ async def run_simulation(name: str, model_type: str, initial_capital: float, per
                     "price": current_price,
                     "shares": shares,
                     "value": revenue,
-                    "pnl": pnl
+                    "pnl": pnl,
                 })
                 del positions[ticker]
-                # Update current NAV
-                current_nav = cash + sum(pos["shares"] * daily_data.get(t, {"close": pos["entry_price"]})["close"] for t, pos in positions.items())
 
-        nav_series.append({
-            "date": current_date,
-            "total_nav": round(current_nav, 2)
-        })
+        # Record end-of-day NAV
+        eod_nav = cash + sum(
+            pos["shares"] * daily_data.get(t, {}).get("close", pos["entry_price"])
+            for t, pos in positions.items()
+        )
+        nav_series.append({"date": current_date, "total_nav": round(eod_nav, 2)})
 
     # 4. Finalizing
     final_capital = nav_series[-1]["total_nav"] if nav_series else initial_capital

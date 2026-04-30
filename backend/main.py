@@ -416,8 +416,9 @@ async def get_simulation(sim_id: int, _token: str = Depends(verify_token)):
 async def create_live_strategy(body: LiveStrategyRequest, _token: str = Depends(verify_token)):
     try:
         saved = await db.create_live_strategy(body.name, body.model_type, body.initial_capital)
-        # Run it once immediately so it takes initial positions
-        asyncio.create_task(evaluate_live_strategies())
+        # Note: first evaluation is handled by the scheduler (within 5 minutes).
+        # We intentionally do NOT trigger evaluate_live_strategies() here to avoid
+        # a race condition with the scheduler running concurrently.
         return saved
     except Exception as e:
         logger.error(f"Error creating live strategy: {e}")

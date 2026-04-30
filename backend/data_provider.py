@@ -16,10 +16,28 @@ import db
 logger = logging.getLogger("conviction.data")
 
 # Cache TTLs in seconds
-QUOTE_TTL = 900       # 15 minutes for live quotes
+QUOTE_TTL = 180          # 3 minutes for live quotes (refreshes within 5-min scheduler cycle)
+LIVE_PRICE_TTL = 120     # 2 minutes for lightweight fast-price checks used by live engine
 FUNDAMENTALS_TTL = 3600  # 1 hour for fundamentals
-HISTORY_TTL = 3600    # 1 hour for price history
-INFO_TTL = 86400      # 24 hours for company info
+HISTORY_TTL = 3600       # 1 hour for price history (daily bars don't change frequently)
+INFO_TTL = 86400         # 24 hours for company info
+
+
+def _fetch_fast_price(ticker: str) -> Optional[float]:
+    """
+    Lightweight price fetch using a 5-day daily history call.
+    Avoids fast_info which has a '_dividends' AttributeError in yfinance 1.3.0.
+    Returns the most recent closing price, or None on failure.
+    """
+    try:
+        t = yf.Ticker(ticker)
+        hist = t.history(period="5d", interval="1d")
+        if hist.empty:
+            return None
+        return float(hist["Close"].iloc[-1])
+    except Exception as e:
+        logger.error(f"yfinance price fetch error for {ticker}: {e}")
+        return None
 
 
 def _fetch_ticker_info(ticker: str) -> dict:
@@ -146,6 +164,23 @@ async def get_fundamentals(ticker: str) -> dict:
 
     await db.set_cache(cache_key, fundamentals)
     return fundamentals
+
+
+async def get_live_price_fast(ticker: str) -> Optional[float]:
+    """
+    Returns just the current price using yfinance fast_info.
+    Cached for 2 minutes. Use this in the live engine instead of get_live_quote()
+    to avoid heavy .info scrapes on every 5-minute evaluation cycle.
+    """
+    cache_key = f"fast_price:{ticker}"
+    cached = await db.get_cache(cache_key, LIVE_PRICE_TTL)
+    if cached is not None:
+        return cached.get("price")
+
+    price = await asyncio.to_thread(_fetch_fast_price, ticker)
+    if price is not None:
+        await db.set_cache(cache_key, {"price": price})
+    return price
 
 
 async def get_price_history(ticker: str, period: str = "6mo") -> list[dict]:
